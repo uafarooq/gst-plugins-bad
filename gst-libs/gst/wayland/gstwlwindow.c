@@ -37,12 +37,16 @@
 #include "xdg-shell-client-protocol.h"
 #include "alpha-compositing-unstable-v1-client-protocol.h"
 #include "linux-explicit-synchronization-unstable-v1-client-protocol.h"
+#include "ivi-application-unstable-v1-client-protocol.h"
 
 #define GST_CAT_DEFAULT gst_wl_window_debug
 GST_DEBUG_CATEGORY_STATIC (GST_CAT_DEFAULT);
 
 typedef struct _GstWlWindowPrivate
 {
+
+  uint32_t id_ivisurf;
+
   GObject parent_instance;
 
   GMutex *render_lock;
@@ -54,6 +58,7 @@ typedef struct _GstWlWindowPrivate
   struct wp_viewport *area_viewport;
   struct wl_surface *video_surface;
   struct wl_surface *video_surface_wrapper;
+  struct ivi_surface *ivi_surface;
   struct wl_subsurface *video_subsurface;
   struct wp_viewport *video_viewport;
   struct xdg_surface *xdg_surface;
@@ -184,13 +189,13 @@ pointer_handle_axis (void *data, struct wl_pointer *wl_pointer,
 {
 }
 
-static const struct wl_pointer_listener pointer_listener = {
+/* static const struct wl_pointer_listener pointer_listener = {
   pointer_handle_enter,
   pointer_handle_leave,
   pointer_handle_motion,
   pointer_handle_button,
   pointer_handle_axis,
-};
+}; */
 
 static void
 touch_handle_down (void *data, struct wl_touch *wl_touch,
@@ -230,13 +235,13 @@ touch_handle_cancel (void *data, struct wl_touch *wl_touch)
 {
 }
 
-static const struct wl_touch_listener touch_listener = {
+/* static const struct wl_touch_listener touch_listener = {
   touch_handle_down,
   touch_handle_up,
   touch_handle_motion,
   touch_handle_frame,
   touch_handle_cancel,
-};
+}; */
 
 static void
 handle_xdg_toplevel_close (void *data, struct xdg_toplevel *xdg_toplevel)
@@ -276,10 +281,10 @@ handle_xdg_toplevel_configure (void *data, struct xdg_toplevel *xdg_toplevel,
   g_mutex_unlock (priv->render_lock);
 }
 
-static const struct xdg_toplevel_listener xdg_toplevel_listener = {
+/* static const struct xdg_toplevel_listener xdg_toplevel_listener = {
   handle_xdg_toplevel_configure,
   handle_xdg_toplevel_close,
-};
+}; */
 
 static void
 handle_xdg_surface_configure (void *data, struct xdg_surface *xdg_surface,
@@ -296,9 +301,9 @@ handle_xdg_surface_configure (void *data, struct xdg_surface *xdg_surface,
   g_mutex_unlock (&priv->configure_mutex);
 }
 
-static const struct xdg_surface_listener xdg_surface_listener = {
+/* static const struct xdg_surface_listener xdg_surface_listener = {
   handle_xdg_surface_configure,
-};
+}; */
 
 static gboolean
 gst_wl_poll_wait_fence (int32_t fence)
@@ -435,6 +440,8 @@ gst_wl_window_finalize (GObject * gobject)
     xdg_toplevel_destroy (priv->xdg_toplevel);
   if (priv->xdg_surface)
     xdg_surface_destroy (priv->xdg_surface);
+  if (priv->ivi_surface)
+    ivi_surface_destroy (priv->ivi_surface);
 
   if (priv->video_viewport)
     wp_viewport_destroy (priv->video_viewport);
@@ -558,111 +565,40 @@ gst_wl_window_ensure_fullscreen (GstWlWindow * self, gboolean fullscreen)
 
 GstWlWindow *
 gst_wl_window_new_toplevel (GstWlDisplay * display, const GstVideoInfo * info,
-    gboolean fullscreen, GMutex * render_lock)
+    gboolean fullscreen, GMutex * render_lock )
 {
   GstWlWindow *self;
   GstWlWindowPrivate *priv;
-  struct xdg_wm_base *xdg_wm_base;
-  struct zwp_fullscreen_shell_v1 *fullscreen_shell;
+  struct ivi_application *ivi_application;
+  /*struct xdg_wm_base *xdg_wm_base;
+  struct zwp_fullscreen_shell_v1 *fullscreen_shell; */
 
   self = gst_wl_window_new_internal (display, render_lock);
   priv = gst_wl_window_get_instance_private (self);
 
-  xdg_wm_base = gst_wl_display_get_xdg_wm_base (display);
-  fullscreen_shell = gst_wl_display_get_fullscreen_shell_v1 (display);
+  ivi_application = gst_wl_display_get_ivi_application(display);
+  /*xdg_wm_base = gst_wl_display_get_xdg_wm_base (display);
+  fullscreen_shell = gst_wl_display_get_fullscreen_shell_v1 (display); *///
 
-  /* Check which protocol we will use (in order of preference) */
-  if (xdg_wm_base) {
-    gint64 timeout;
-    struct wl_pointer *pointer;
-    struct wl_touch *touch;
-
-    /* First create the XDG surface */
-    priv->xdg_surface = xdg_wm_base_get_xdg_surface (xdg_wm_base,
-        priv->area_surface);
-    if (!priv->xdg_surface) {
-      GST_ERROR ("Unable to get xdg_surface");
-      goto error;
+    priv->id_ivisurf = 9;
+    priv->ivi_surface = ivi_application_surface_create(ivi_application, priv->id_ivisurf, priv->area_surface);
+    if (priv->ivi_surface == NULL)
+    {
+      GST_ERROR ("Unable to get ivi shell surface");
+      g_object_unref (priv);
+      return NULL;
     }
-    xdg_surface_add_listener (priv->xdg_surface, &xdg_surface_listener, self);
+    else
+  {
+    GST_DEBUG("Created ivi shell surface");
+   }
 
-    /* Then the toplevel */
-    priv->xdg_toplevel = xdg_surface_get_toplevel (priv->xdg_surface);
-    if (!priv->xdg_toplevel) {
-      GST_ERROR ("Unable to get xdg_toplevel");
-      goto error;
-    }
-    xdg_toplevel_add_listener (priv->xdg_toplevel,
-        &xdg_toplevel_listener, self);
-    if (g_get_prgname ()) {
-      xdg_toplevel_set_app_id (priv->xdg_toplevel, g_get_prgname ());
-    } else {
-      xdg_toplevel_set_app_id (priv->xdg_toplevel, "org.gstreamer.wayland");
-    }
-
-    pointer = gst_wl_display_get_pointer (display);
-    touch = gst_wl_display_get_touch (display);
-    if (pointer)
-      wl_pointer_add_listener (pointer, &pointer_listener, self);
-
-    if (touch) {
-      wl_touch_set_user_data (touch, self);
-      wl_touch_add_listener (touch, &touch_listener, self);
-    }
-
-    gst_wl_window_ensure_fullscreen (self, fullscreen);
-
-    /* Finally, commit the xdg_surface state as toplevel */
-    priv->configured = FALSE;
-    wl_surface_commit (priv->area_surface);
-    wl_display_flush (gst_wl_display_get_display (display));
-
-    g_mutex_lock (&priv->configure_mutex);
-    timeout = g_get_monotonic_time () + 100 * G_TIME_SPAN_MILLISECOND;
-    while (!priv->configured) {
-      if (!g_cond_wait_until (&priv->configure_cond, &priv->configure_mutex,
-              timeout)) {
-        GST_WARNING ("The compositor did not send configure event.");
-        break;
-      }
-    }
-    g_mutex_unlock (&priv->configure_mutex);
-  } else if (fullscreen_shell) {
-    zwp_fullscreen_shell_v1_present_surface (fullscreen_shell,
-        priv->area_surface, ZWP_FULLSCREEN_SHELL_V1_PRESENT_METHOD_ZOOM, NULL);
-  } else {
-    GST_ERROR ("Unable to use either xdg_wm_base or zwp_fullscreen_shell.");
-    goto error;
-  }
-
-  /* render_rectangle is already set via toplevel_configure in
-   * xdg_shell fullscreen mode */
-  if (!(xdg_wm_base && fullscreen)) {
-    gint width, height;
-    gint preferred_width = gst_wl_display_get_preferred_width (display);
-    gint preferred_height = gst_wl_display_get_preferred_height (display);
-    if (preferred_width > 0 && preferred_height > 0) {
-      width = preferred_width;
-      height = preferred_height;
-    } else if (priv->fullscreen_width <= 0) {
-      /* set the initial size to be the same as the reported video size */
-      width =
-          gst_util_uint64_scale_int_round (info->width, info->par_n,
-          info->par_d);
-      height = info->height;
-    } else {
-      width = priv->fullscreen_width;
-      height = priv->fullscreen_height;
-    }
-
-    gst_wl_window_set_render_rectangle (self, 0, 0, width, height);
-  }
+ /* set the initial size to be the same as the reported video size */
+  gint width =
+      gst_util_uint64_scale_int_round (info->width, info->par_n, info->par_d);
+      gst_wl_window_set_render_rectangle (self, 0, 0, width, info->height);
 
   return self;
-
-error:
-  g_object_unref (self);
-  return NULL;
 }
 
 GstWlWindow *
@@ -713,6 +649,17 @@ gst_wl_window_get_wl_surface (GstWlWindow * self)
 
   priv = gst_wl_window_get_instance_private (self);
   return priv->video_surface_wrapper;
+}
+
+struct ivi_surface *
+gst_wl_window_get_ivi_surface (GstWlWindow * self)
+{
+  GstWlWindowPrivate *priv;
+
+  g_return_val_if_fail (self != NULL, NULL);
+
+  priv = gst_wl_window_get_instance_private (self);
+  return priv->ivi_surface;
 }
 
 struct wl_subsurface *

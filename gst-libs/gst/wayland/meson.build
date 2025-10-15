@@ -46,6 +46,7 @@ if use_wayland
     ['alpha-compositing', 'unstable', 'v1', ],
     ['hdr10-metadata', 'unstable', 'v1', ],
     ['linux-explicit-synchronization', 'unstable', 'v1'],
+    ['ivi-application','unstable', 'v1'],
   ]
   protocols_files = []
 

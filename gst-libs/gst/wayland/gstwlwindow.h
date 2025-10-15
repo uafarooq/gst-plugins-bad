@@ -53,6 +53,10 @@ GstWlDisplay *gst_wl_window_get_display (GstWlWindow * self);
 GST_WL_API
 struct wl_surface *gst_wl_window_get_wl_surface (GstWlWindow * self);
 
+/* IVI shell */
+GST_WL_API
+struct ivi_surface *gst_wl_window_get_ivi_surface (GstWlWindow * self);
+
 GST_WL_API
 struct wl_subsurface *gst_wl_window_get_subsurface (GstWlWindow * self);
 

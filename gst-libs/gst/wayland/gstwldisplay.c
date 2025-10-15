@@ -32,6 +32,7 @@
 #include "alpha-compositing-unstable-v1-client-protocol.h"
 #include "hdr10-metadata-unstable-v1-client-protocol.h"
 #include "linux-explicit-synchronization-unstable-v1-client-protocol.h"
+#include "ivi-application-unstable-v1-client-protocol.h"
 
 #include <errno.h>
 #include <drm_fourcc.h>
@@ -62,6 +63,7 @@ typedef struct _GstWlDisplayPrivate
   struct zwp_alpha_compositing_v1 *alpha_compositing;
   struct zwp_hdr10_metadata_v1 *hdr10_metadata;
   struct zwp_linux_explicit_synchronization_v1 *explicit_sync;
+  struct ivi_application *ivi_app;
 
   GArray *shm_formats;
   GArray *dmabuf_formats;
@@ -202,6 +204,9 @@ gst_wl_display_finalize (GObject * gobject)
 
   if (priv->explicit_sync)
     zwp_linux_explicit_synchronization_v1_destroy (priv->explicit_sync);
+
+  if (priv->ivi_app)
+    ivi_application_destroy(priv->ivi_app);
 
   if (priv->outputs) {
     for (i = 0; i < priv->outputs->len; i++) {
@@ -481,7 +486,10 @@ registry_handle_global (void *data, struct wl_registry *registry,
 	wl_registry_bind (registry, id, &wl_output_interface, MIN (version, 2));
     wl_output_add_listener (output, &output_listener, self);
     g_array_append_val (priv->outputs, output);
-  }
+    } else if (g_strcmp0(interface, "ivi_application") == 0) {
+      priv->ivi_app =
+          wl_registry_bind(registry, id, &ivi_application_interface, 1);
+    }
 }
 
 static void
@@ -828,6 +836,14 @@ gst_wl_display_get_explicit_sync (GstWlDisplay * self)
   GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
 
   return priv->explicit_sync;
+}
+
+struct ivi_application *
+gst_wl_display_get_ivi_application  (GstWlDisplay * self)
+{
+  GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
+
+  return priv->ivi_app;
 }
 
 gint
