@@ -79,6 +79,7 @@ enum
   PROP_ENABLE_TILE,
   PROP_ROTATE_METHOD,
   PROP_DRM_DEVICE,
+  PROP_SURFACE_ID,
   PROP_LAST
 };
 
@@ -222,6 +223,17 @@ gst_wayland_sink_class_init (GstWaylandSinkClass * klass)
           NULL,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY));
 
+ /**
+   * waylandsink:surface-id:
+   *
+   * Since: 1.24
+   */
+  g_object_class_install_property (gobject_class, PROP_SURFACE_ID,
+      g_param_spec_uint ("surface-id", "IVI Surface ID", "IVI surface ID "
+          "to use for IVI shell surface creation",
+          0, G_MAXUINT, 9,
+          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT));
+
 
  /**
   * waylandsink:render-rectangle:
@@ -240,6 +252,7 @@ gst_wayland_sink_init (GstWaylandSink * self)
   self->alpha = 0.0f;
   self->preferred_width = -1;
   self->preferred_height = -1;
+  self->surface_id = 9; /* Default surface ID */
   g_mutex_init (&self->display_lock);
   g_mutex_init (&self->render_lock);
   self->frame_showed = 0;
@@ -335,6 +348,9 @@ gst_wayland_sink_get_property (GObject * object,
     case PROP_ENABLE_TILE:
       g_value_set_boolean (value, self->enable_tile);
       break;
+    case PROP_SURFACE_ID:
+      g_value_set_uint (value, self->surface_id);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -378,6 +394,9 @@ gst_wayland_sink_set_property (GObject * object,
       break;
     case PROP_ENABLE_TILE:
       self->enable_tile = g_value_get_boolean (value);
+      break;
+    case PROP_SURFACE_ID:
+      self->surface_id = g_value_get_uint (value);
       break;
     default:
       if (!gst_video_overlay_set_property (object, PROP_LAST, prop_id, value))
@@ -1139,7 +1158,8 @@ gst_wayland_sink_show_frame (GstVideoSink * vsink, GstBuffer * buffer)
     if (!self->window) {
       /* if we were not provided a window, create one ourselves */
       self->window = gst_wl_window_new_toplevel (self->display,
-          &self->video_info, self->fullscreen, &self->render_lock);
+          &self->video_info, self->fullscreen, &self->render_lock,
+          self->surface_id);
       g_signal_connect_object (self->window, "closed",
           G_CALLBACK (on_window_closed), self, 0);
       gst_wl_window_set_rotate_method (self->window,

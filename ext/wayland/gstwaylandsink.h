@@ -81,6 +81,9 @@ struct _GstWaylandSink
   GstClockTime run_time;
 
   gboolean enable_tile;
+
+  /* IVI shell surface ID */
+  guint surface_id;
 };
 
 struct _GstWaylandSinkClass

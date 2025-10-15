@@ -565,7 +565,7 @@ gst_wl_window_ensure_fullscreen (GstWlWindow * self, gboolean fullscreen)
 
 GstWlWindow *
 gst_wl_window_new_toplevel (GstWlDisplay * display, const GstVideoInfo * info,
-    gboolean fullscreen, GMutex * render_lock )
+    gboolean fullscreen, GMutex * render_lock, guint surface_id)
 {
   GstWlWindow *self;
   GstWlWindowPrivate *priv;
@@ -580,7 +580,7 @@ gst_wl_window_new_toplevel (GstWlDisplay * display, const GstVideoInfo * info,
   /*xdg_wm_base = gst_wl_display_get_xdg_wm_base (display);
   fullscreen_shell = gst_wl_display_get_fullscreen_shell_v1 (display); *///
 
-    priv->id_ivisurf = 9;
+    priv->id_ivisurf = surface_id;
     priv->ivi_surface = ivi_application_surface_create(ivi_application, priv->id_ivisurf, priv->area_surface);
     if (priv->ivi_surface == NULL)
     {
@@ -590,7 +590,7 @@ gst_wl_window_new_toplevel (GstWlDisplay * display, const GstVideoInfo * info,
     }
     else
   {
-    GST_DEBUG("Created ivi shell surface");
+    GST_DEBUG("Created ivi shell surface with ID %u", surface_id);
    }
 
  /* set the initial size to be the same as the reported video size */
